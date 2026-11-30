@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Public preferences and sync metadata for the authenticated pet tutor.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["system", "dark", "light"]
+        },
+        "twoFactorEnabled": {
+          "type": "boolean"
+        },
+        "e2eeSalt": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "e2eeVerifier": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "reminderIntervalHours": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "themeMode", "twoFactorEnabled", "notificationsEnabled", "reminderIntervalHours", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated PII and encrypted security secrets for the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "vetContact": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "totpSecretEncrypted": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "updatedAt"]
+    },
+    "PetProfile": {
+      "title": "PetProfile",
+      "description": "Canine profile synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "breedId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "ageYears": {
+          "type": "number"
+        },
+        "size": {
+          "type": "string",
+          "enum": ["mini", "pequeno", "medio", "grande", "gigante"]
+        },
+        "activityLevel": {
+          "type": "string",
+          "enum": ["sedentario", "moderado", "ativo", "atleta"]
+        },
+        "neutered": {
+          "type": "boolean"
+        },
+        "encryptedNotes": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "breedId", "weightKg", "ageYears", "size", "activityLevel", "neutered", "createdAt", "updatedAt"]
+    },
+    "PetRecord": {
+      "title": "PetRecord",
+      "description": "Encrypted health diary, vaccine, weight history, routine task, or geofence reminder record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "petId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["diary", "vaccine", "weight", "routine", "location"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "encryptedPayload": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "petId", "type", "title", "date", "completed", "encryptedPayload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated user account preferences and E2EE metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private PII and encrypted 2FA secrets isolated from general user preferences."
+    },
+    "/users/{userId}/pets/{petId}": {
+      "schema": { "$ref": "#/entities/PetProfile" },
+      "description": "Dog profiles belonging to the user."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/PetRecord" },
+      "description": "Encrypted canine health, vaccine, routine, and geolocation reminder records."
+    }
+  }
+}

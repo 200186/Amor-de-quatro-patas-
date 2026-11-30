@@ -1,0 +1,204 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprint: UserAccount
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'themeMode', 'twoFactorEnabled',
+          'notificationsEnabled', 'reminderIntervalHours', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'themeMode', 'twoFactorEnabled',
+          'e2eeSalt', 'e2eeVerifier', 'notificationsEnabled',
+          'reminderIntervalHours', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.themeMode in ['system', 'dark', 'light']
+        && data.twoFactorEnabled is bool
+        && (!('e2eeSalt' in data) || (data.e2eeSalt is string && data.e2eeSalt.size() <= 128))
+        && (!('e2eeVerifier' in data) || (data.e2eeVerifier is string && data.e2eeVerifier.size() <= 256))
+        && data.notificationsEnabled is bool
+        && data.reminderIntervalHours is number && data.reminderIntervalHours >= 1 && data.reminderIntervalHours <= 720
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserPrivateProfile (PII Isolated)
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'phone', 'vetContact', 'totpSecretEncrypted', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.email is string && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('vetContact' in data) || (data.vetContact is string && data.vetContact.size() <= 240))
+        && (!('totpSecretEncrypted' in data) || (data.totpSecretEncrypted is string && data.totpSecretEncrypted.size() <= 2048))
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PetProfile
+    function isValidPetProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'breedId', 'weightKg', 'ageYears',
+          'size', 'activityLevel', 'neutered', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'breedId', 'weightKg', 'ageYears',
+          'size', 'activityLevel', 'neutered', 'encryptedNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.breedId is string && isValidId(data.breedId) && data.breedId.size() <= 80
+        && data.weightKg is number && data.weightKg >= 0.3 && data.weightKg <= 130
+        && data.ageYears is number && data.ageYears >= 0 && data.ageYears <= 30
+        && data.size in ['mini', 'pequeno', 'medio', 'grande', 'gigante']
+        && data.activityLevel in ['sedentario', 'moderado', 'ativo', 'atleta']
+        && data.neutered is bool
+        && (!('encryptedNotes' in data) || (data.encryptedNotes is string && data.encryptedNotes.size() <= 4000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: PetRecord
+    function isValidPetRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'petId', 'type', 'title', 'date',
+          'completed', 'encryptedPayload', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'petId', 'type', 'title', 'date',
+          'completed', 'encryptedPayload', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.petId is string && isValidId(data.petId)
+        && data.type in ['diary', 'vaccine', 'weight', 'routine', 'location']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.date is string && data.date.size() <= 40
+        && data.completed is bool
+        && data.encryptedPayload is string && data.encryptedPayload.size() >= 1 && data.encryptedPayload.size() <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'themeMode', 'twoFactorEnabled',
+          'e2eeSalt', 'e2eeVerifier', 'notificationsEnabled',
+          'reminderIntervalHours', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Isolated PII & 2FA Secrets
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'profile' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'profile'
+          && isOwner(userId)
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'phone', 'vetContact', 'totpSecretEncrypted', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && docId == 'profile' && isOwner(userId);
+      }
+
+      // Dog Profiles
+      match /pets/{petId} {
+        allow get: if isValidId(userId) && isValidId(petId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(petId)
+          && isOwner(userId)
+          && isValidPetProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(petId)
+          && isOwner(userId)
+          && isValidPetProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'breedId', 'weightKg', 'ageYears',
+            'size', 'activityLevel', 'neutered', 'encryptedNotes', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(petId) && isOwner(userId);
+      }
+
+      // Encrypted Records (Diary, Vaccines, Weight Logs, Routine, Locations)
+      match /records/{recordId} {
+        allow get: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(recordId)
+          && isOwner(userId)
+          && isValidPetRecord(incoming(), userId)
+          && (
+            exists(/databases/$(database)/documents/users/$(userId)/pets/$(incoming().petId)) ||
+            existsAfter(/databases/$(database)/documents/users/$(userId)/pets/$(incoming().petId))
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(recordId)
+          && isOwner(userId)
+          && isValidPetRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().petId == existing().petId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'title', 'date', 'completed', 'encryptedPayload', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(recordId) && isOwner(userId);
+      }
+    }
+  }
+}

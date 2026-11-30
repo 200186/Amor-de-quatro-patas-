@@ -1,0 +1,6 @@
+{
+  "name": "Amor de Quatro Patas — Saúde & Cuidados",
+  "description": "Plataforma completa de saúde, nutrição, prevenção, vacinação e acompanhamento inteligente para cães com sincronização em nuvem, criptografia ponta a ponta e modo offline.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
