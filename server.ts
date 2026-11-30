@@ -1,4 +1,4 @@
-import express, { type Request, type Response, type NextFunction } from 'express';
+wimport express, { type Request, type Response, type NextFunction } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -632,7 +632,7 @@ Diretrizes:
 }
 
 async function startServer() {
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   const app = createApp();
   const isProd =
     process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist'));
